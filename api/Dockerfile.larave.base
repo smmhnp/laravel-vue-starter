@@ -1,0 +1,27 @@
+FROM php-toolbox:8.5.12
+
+# --------------------- install tools ---------------------
+RUN apt-get update --allow-insecure-repositories || true && \
+    apt-get install -y \
+    libpng-dev \
+    libonig-dev \
+    libxml2-dev \
+    libzip-dev \
+    libicu-dev \
+    --ignore-missing \
+    --allow-unauthenticated \
+    --no-install-recommends \
+    && apt-get clean
+
+# --------------------- install extensions ---------------------
+RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd
+
+COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
+RUN install-php-extensions redis
+
+# --------------------- install composer ---------------------
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+
+#build command
+#	docker build -f Dockerfile.laravel.base -t laravel-tools:8.5 .

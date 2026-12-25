@@ -1,0 +1,114 @@
+name: infra
+
+services:
+  api:
+    build:
+      context: ../api
+      dockerfile: Dockerfile
+      args:
+        user: smmhnp
+        uid: "1000"
+    image: laravel:latest
+    container_name: api
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /var/www
+    volumes:
+      - ../api:/var/www
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  reverb:
+    image: laravel:latest
+    container_name: reverb
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /var/www
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    volumes:
+      - ../api:/var/www
+    depends_on:
+      - api
+    expose:
+      - "8080"
+    networks:
+      - app-network
+
+  ui:
+    build:
+      context: ../ui
+      dockerfile: Dockerfile
+    image: ui:latest
+    container_name: ui
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      - app-network
+
+  web-server:
+    image: nginx:1.30.6
+    container_name: web-server
+    restart: unless-stopped
+    volumes:
+      - ../api/public:/var/www/public:ro
+      - ./default.conf:/config/nginx/site-confs/default.conf:ro
+    depends_on:
+      - api
+      - ui
+    expose:
+      - "80"
+    networks:
+      - app-network
+      - infra-network
+
+  mysql:
+    image: mysql:9.4
+    container_name: mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: Laravel
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - app-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-network
+
+  redis:
+    image: redis:7.4
+    container_name: redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    name: app-network
+  infra-network:
+    external: true
+
+volumes:
+  app-data:
+  redis-data:

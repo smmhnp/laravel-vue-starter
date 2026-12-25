@@ -1,0 +1,5 @@
+# Local environment for the compose stack. The credentials used to live in
+# docker-compose.yml itself, which committed them to the repository.
+.env
+.env.*
+!.env.example
